@@ -158,6 +158,7 @@ If you like what you see and would want to support the project's developer, you 
 |-----------|-------------|
 | 🔹 **Backend Framework** | FastAPI |
 | 🔹 **Agent Orchestration** | LangGraph |
+| 🔹 **LLM Providers** | Azure OpenAI, OpenAI, [MiniMax AI](https://www.minimaxi.com) |
 | 🔹 **Document Parsing** | Docling |
 | 🔹 **Knowledge Storage** | Qdrant Vector Database |
 | 🔹 **Medical Imaging** | Computer Vision Models |
@@ -189,32 +190,48 @@ cd Multi-Agent-Medical-Assistant
 ### 2️⃣ Create Environment File
 - Create a `.env` file in the root directory and add the following API keys:
 
-> [!NOTE]  
+> [!NOTE]
 > You may use any llm and embedding model of your choice...
-> 1. If using Azure OpenAI, no modification required.
-> 2. If using direct OpenAI, modify the llm and embedding model definitions in the 'config.py' and provide appropriate env variables.
-> 3. If using local models, appropriate code changes might be required throughout the codebase especially in 'agents'.
+> 1. If using Azure OpenAI, no modification required (default).
+> 2. If using direct OpenAI, set `LLM_PROVIDER=openai` and provide `OPENAI_API_KEY`.
+> 3. If using [MiniMax AI](https://www.minimaxi.com), set `LLM_PROVIDER=minimax` and provide `MINIMAX_API_KEY`. MiniMax-M2.7 is used by default (204K context window). Temperature is automatically clamped to MiniMax's supported range.
+> 4. If using local models, appropriate code changes might be required throughout the codebase especially in 'agents'.
 
 > [!WARNING]  
 > Ensure the API keys in the `.env` file are correct and have the necessary permissions.
 > No trailing whitespaces after variable names.
 
 ```bash
+# LLM Provider Selection (default: azure)
+# Supported: azure, openai, minimax
+LLM_PROVIDER=azure
+
+# Embedding Provider Selection (default: azure)
+# Supported: azure, openai
+EMBEDDING_PROVIDER=azure
+
 # LLM Configuration (Azure Open AI - gpt-4o used in development)
-# If using any other LLM API key or local LLM, appropriate code modification is required
-deployment_name= 
+deployment_name=
 model_name=gpt-4o
 azure_endpoint=
 openai_api_key=
 openai_api_version=
 
 # Embedding Model Configuration (Azure Open AI - text-embedding-ada-002 used in development)
-# If using any other embedding model, appropriate code modification is required
 embedding_deployment_name=
 embedding_model_name=text-embedding-ada-002
 embedding_azure_endpoint=
 embedding_openai_api_key=
 embedding_openai_api_version=
+
+# --- Alternative: OpenAI direct ---
+# OPENAI_API_KEY=
+# OPENAI_MODEL=gpt-4o
+# OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+
+# --- Alternative: MiniMax AI (https://www.minimaxi.com) ---
+# MINIMAX_API_KEY=
+# MINIMAX_MODEL=MiniMax-M2.7
 
 # Speech API Key (Free credits available with new Eleven Labs Account)
 ELEVEN_LABS_API_KEY=

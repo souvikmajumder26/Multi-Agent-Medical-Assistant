@@ -7,48 +7,102 @@ If you want to change the LLM and Embedding model:
 
 you can do it by changing all 'llm' and 'embedding_model' variables present in multiple classes below.
 
-Each llm definition has unique temperature value relevant to the specific class. 
+Each llm definition has unique temperature value relevant to the specific class.
+
+Supported LLM providers (set via LLM_PROVIDER env var):
+  - "azure"   (default) — Azure OpenAI (requires Azure deployment env vars)
+  - "openai"  — OpenAI directly (requires OPENAI_API_KEY)
+  - "minimax" — MiniMax AI (requires MINIMAX_API_KEY)
+
+Supported embedding providers (set via EMBEDDING_PROVIDER env var):
+  - "azure"  (default) — Azure OpenAI Embeddings
+  - "openai" — OpenAI Embeddings (requires OPENAI_API_KEY)
 """
 
 import os
 from dotenv import load_dotenv
-from langchain_openai import AzureOpenAIEmbeddings, AzureChatOpenAI
+from langchain_openai import AzureOpenAIEmbeddings, AzureChatOpenAI, ChatOpenAI, OpenAIEmbeddings
 
 # Load environment variables from .env file
 load_dotenv()
 
+# ---------------------------------------------------------------------------
+# Provider helpers
+# ---------------------------------------------------------------------------
+
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "azure").lower()
+EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "azure").lower()
+
+
+def _create_llm(temperature: float = 0.3):
+    """Create a chat LLM instance based on LLM_PROVIDER env var.
+
+    Supported providers:
+      - azure   — AzureChatOpenAI (default, existing behaviour)
+      - openai  — ChatOpenAI with standard OpenAI API
+      - minimax — ChatOpenAI pointed at MiniMax OpenAI-compatible endpoint
+    """
+    if LLM_PROVIDER == "minimax":
+        # MiniMax temperature must be in (0.0, 1.0]
+        clamped_temp = max(0.01, min(temperature, 1.0))
+        return ChatOpenAI(
+            model=os.getenv("MINIMAX_MODEL", "MiniMax-M2.7"),
+            api_key=os.getenv("MINIMAX_API_KEY"),
+            base_url="https://api.minimax.io/v1",
+            temperature=clamped_temp,
+        )
+    elif LLM_PROVIDER == "openai":
+        return ChatOpenAI(
+            model=os.getenv("OPENAI_MODEL", "gpt-4o"),
+            api_key=os.getenv("OPENAI_API_KEY"),
+            temperature=temperature,
+        )
+    else:
+        # Default: Azure OpenAI (original behaviour)
+        return AzureChatOpenAI(
+            deployment_name=os.getenv("deployment_name"),
+            model_name=os.getenv("model_name"),
+            azure_endpoint=os.getenv("azure_endpoint"),
+            openai_api_key=os.getenv("openai_api_key"),
+            openai_api_version=os.getenv("openai_api_version"),
+            temperature=temperature,
+        )
+
+
+def _create_embeddings():
+    """Create an embeddings instance based on EMBEDDING_PROVIDER env var.
+
+    Supported providers:
+      - azure  — AzureOpenAIEmbeddings (default, existing behaviour)
+      - openai — OpenAIEmbeddings with standard OpenAI API
+    """
+    if EMBEDDING_PROVIDER == "openai":
+        return OpenAIEmbeddings(
+            model=os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
+            api_key=os.getenv("OPENAI_API_KEY"),
+        )
+    else:
+        # Default: Azure OpenAI Embeddings (original behaviour)
+        return AzureOpenAIEmbeddings(
+            deployment=os.getenv("embedding_deployment_name"),
+            model=os.getenv("embedding_model_name"),
+            azure_endpoint=os.getenv("embedding_azure_endpoint"),
+            openai_api_key=os.getenv("embedding_openai_api_key"),
+            openai_api_version=os.getenv("embedding_openai_api_version"),
+        )
+
+
 class AgentDecisoinConfig:
     def __init__(self):
-        self.llm = AzureChatOpenAI(
-            deployment_name = os.getenv("deployment_name"),  # Replace with your Azure deployment name
-            model_name = os.getenv("model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("openai_api_version"),  # Ensure this matches your API version
-            temperature = 0.1  # Deterministic
-        )
+        self.llm = _create_llm(temperature=0.1)  # Deterministic
 
 class ConversationConfig:
     def __init__(self):
-        self.llm = AzureChatOpenAI(
-            deployment_name = os.getenv("deployment_name"),  # Replace with your Azure deployment name
-            model_name = os.getenv("model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("openai_api_version"),  # Ensure this matches your API version
-            temperature = 0.7  # Creative but factual
-        )
+        self.llm = _create_llm(temperature=0.7)  # Creative but factual
 
 class WebSearchConfig:
     def __init__(self):
-        self.llm = AzureChatOpenAI(
-            deployment_name = os.getenv("deployment_name"),  # Replace with your Azure deployment name
-            model_name = os.getenv("model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("openai_api_version"),  # Ensure this matches your API version
-            temperature = 0.3  # Slightly creative but factual
-        )
+        self.llm = _create_llm(temperature=0.3)  # Slightly creative but factual
         self.context_limit = 20     # include last 20 messsages (10 Q&A pairs) in history
 
 class RAGConfig:
@@ -65,47 +119,11 @@ class RAGConfig:
         self.collection_name = "medical_assistance_rag"  # Ensure a valid name
         self.chunk_size = 512  # Modify based on documents and performance
         self.chunk_overlap = 50  # Modify based on documents and performance
-        # self.embedding_model = "text-embedding-3-large"
-        # Initialize Azure OpenAI Embeddings
-        self.embedding_model = AzureOpenAIEmbeddings(
-            deployment = os.getenv("embedding_deployment_name"),  # Replace with your Azure deployment name
-            model = os.getenv("embedding_model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("embedding_azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("embedding_openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("embedding_openai_api_version")  # Ensure this matches your API version
-        )
-        self.llm = AzureChatOpenAI(
-            deployment_name = os.getenv("deployment_name"),  # Replace with your Azure deployment name
-            model_name = os.getenv("model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("openai_api_version"),  # Ensure this matches your API version
-            temperature = 0.3  # Slightly creative but factual
-        )
-        self.summarizer_model = AzureChatOpenAI(
-            deployment_name = os.getenv("deployment_name"),  # Replace with your Azure deployment name
-            model_name = os.getenv("model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("openai_api_version"),  # Ensure this matches your API version
-            temperature = 0.5  # Slightly creative but factual
-        )
-        self.chunker_model = AzureChatOpenAI(
-            deployment_name = os.getenv("deployment_name"),  # Replace with your Azure deployment name
-            model_name = os.getenv("model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("openai_api_version"),  # Ensure this matches your API version
-            temperature = 0.0  # factual
-        )
-        self.response_generator_model = AzureChatOpenAI(
-            deployment_name = os.getenv("deployment_name"),  # Replace with your Azure deployment name
-            model_name = os.getenv("model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("openai_api_version"),  # Ensure this matches your API version
-            temperature = 0.3  # Slightly creative but factual
-        )
+        self.embedding_model = _create_embeddings()
+        self.llm = _create_llm(temperature=0.3)  # Slightly creative but factual
+        self.summarizer_model = _create_llm(temperature=0.5)  # Slightly creative but factual
+        self.chunker_model = _create_llm(temperature=0.01)  # factual (clamped for MiniMax compat)
+        self.response_generator_model = _create_llm(temperature=0.3)  # Slightly creative but factual
         self.top_k = 5
         self.vector_search_type = 'similarity'  # or 'mmr'
 
@@ -129,14 +147,7 @@ class MedicalCVConfig:
         self.chest_xray_model_path = "./agents/image_analysis_agent/chest_xray_agent/models/covid_chest_xray_model.pth"
         self.skin_lesion_model_path = "./agents/image_analysis_agent/skin_lesion_agent/models/checkpointN25_.pth.tar"
         self.skin_lesion_segmentation_output_path = "./uploads/skin_lesion_output/segmentation_plot.png"
-        self.llm = AzureChatOpenAI(
-            deployment_name = os.getenv("deployment_name"),  # Replace with your Azure deployment name
-            model_name = os.getenv("model_name"),  # Replace with your Azure model name
-            azure_endpoint = os.getenv("azure_endpoint"),  # Replace with your Azure endpoint
-            openai_api_key = os.getenv("openai_api_key"),  # Replace with your Azure OpenAI API key
-            openai_api_version = os.getenv("openai_api_version"),  # Ensure this matches your API version
-            temperature = 0.1  # Keep deterministic for classification tasks
-        )
+        self.llm = _create_llm(temperature=0.1)  # Keep deterministic for classification tasks
 
 class SpeechConfig:
     def __init__(self):
